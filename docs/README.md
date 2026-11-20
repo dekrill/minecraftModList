@@ -1,14 +1,19 @@
-# Minecraft Mod List 
+# Minecraft Mod List (CMP)
 
-Кроссплатформенное приложение со списком модов для Minecraft, использующее API Modrinth
+Кроссплатформенное клиентское приложение со списком модов для Minecraft, использующее структуру данных API [Modrinth](https://docs.modrinth.com/api/).
+
 
 ---
 
-## Демонстрация работы
+## Запуск приложения
 
-| Desktop (JVM) | Android |
-| :---: | :---: |
-| <img src="desktopGif.gif" width="500" alt="Desktop Demo" /> | <img src="phogeGif.gif" width="260" alt="Android Demo" /> |
+```bash
+# Desktop
+./gradlew :desktopApp:run
 
+# Android
+./gradlew :androidApp:installDebug
 
-
+# Web (Wasm)
+./gradlew :webApp:wasmJsBrowserDevelopmentRun
+```
