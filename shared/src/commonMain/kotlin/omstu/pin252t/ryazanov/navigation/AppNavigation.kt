@@ -5,23 +5,28 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
-import omstu.pin252t.ryazanov.data.mockMods
+import omstu.pin252t.ryazanov.domain.ModRepository
 import omstu.pin252t.ryazanov.ui.detail.ModDetailScreen
-import omstu.pin252t.ryazanov.ui.detail.ModDetailState
+import omstu.pin252t.ryazanov.ui.detail.ModDetailViewModel
 import omstu.pin252t.ryazanov.ui.list.ModListScreen
-import omstu.pin252t.ryazanov.ui.list.ModListState
+import omstu.pin252t.ryazanov.ui.list.ModListViewModel
 
 @Composable
 fun AppNavigation(
+    repository: ModRepository,
     isDarkTheme: Boolean,
     currentLanguage: String,
     onToggleTheme: () -> Unit,
@@ -29,7 +34,6 @@ fun AppNavigation(
     modifier: Modifier = Modifier
 ) {
     val backStack = remember { mutableStateListOf<Screen>(Screen.ModList) }
-    var searchQuery by remember { mutableStateOf("") }
 
     NavDisplay(
         backStack = backStack,
@@ -58,29 +62,26 @@ fun AppNavigation(
             ) {
                 when (screen) {
                     is Screen.ModList -> {
-                        val state = remember(searchQuery) {
-                            ModListState(
-                                mods = mockMods,
-                                searchQuery = searchQuery
-                            )
+                        val viewModel = viewModel {
+                            ModListViewModel(repository = repository)
                         }
+                        val state by viewModel.state.collectAsStateWithLifecycle()
+
                         ModListScreen(
                             state = state,
-                            onSearchQueryChange = { newQuery ->
-                                searchQuery = newQuery
-                            },
+                            onIntent = viewModel::onIntent,
                             onModClick = { modId ->
                                 backStack.add(Screen.ModDetail(modId))
                             },
                             topBarActions = {
-                                androidx.compose.material3.TextButton(onClick = onToggleLanguage) {
-                                    androidx.compose.material3.Text(
+                                TextButton(onClick = onToggleLanguage) {
+                                    Text(
                                         text = currentLanguage.uppercase(),
-                                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge
+                                        style = MaterialTheme.typography.labelLarge
                                     )
                                 }
-                                androidx.compose.material3.IconButton(onClick = onToggleTheme) {
-                                    androidx.compose.material3.Text(
+                                IconButton(onClick = onToggleTheme) {
+                                    Text(
                                         text = "◐"
                                     )
                                 }
@@ -88,10 +89,14 @@ fun AppNavigation(
                         )
                     }
                     is Screen.ModDetail -> {
-                        val mod = remember(screen.modId) {
-                            mockMods.find { it.id == screen.modId }
+                        val viewModel = viewModel(key = "mod_detail_${screen.modId}") {
+                            ModDetailViewModel(
+                                repository = repository,
+                                initialModId = screen.modId
+                            )
                         }
-                        val state = remember(mod) { ModDetailState(mod = mod) }
+                        val state by viewModel.state.collectAsStateWithLifecycle()
+
                         ModDetailScreen(
                             state = state,
                             onBack = {
