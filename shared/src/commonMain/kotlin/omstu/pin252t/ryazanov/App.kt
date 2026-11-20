@@ -12,10 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import omstu.pin252t.ryazanov.data.MockModRepository
+import omstu.pin252t.ryazanov.domain.ModRepository
 import omstu.pin252t.ryazanov.navigation.AppNavigation
 
 @Composable
-fun App() {
+fun App(
+    repository: ModRepository = remember { MockModRepository() }
+) {
     var isDarkTheme by remember { mutableStateOf(false) }
     var currentLanguage by remember { mutableStateOf("ru") }
 
@@ -32,6 +36,7 @@ fun App() {
         ) {
             key(currentLanguage) {
                 AppNavigation(
+                    repository = repository,
                     isDarkTheme = isDarkTheme,
                     currentLanguage = currentLanguage,
                     onToggleTheme = { isDarkTheme = !isDarkTheme },
