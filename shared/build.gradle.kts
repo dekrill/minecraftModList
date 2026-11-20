@@ -76,6 +76,11 @@ dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
 
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "minecraftmodlist.shared.generated.resources"
+}
+
 composeCompiler {
     reportsDestination = layout.buildDirectory.dir("compose_compiler")
     metricsDestination = layout.buildDirectory.dir("compose_compiler")
