@@ -19,6 +19,7 @@
 - **Навигация:** JetBrains `org.jetbrains.androidx.navigation3:navigation3-ui` (Navigation 3) с типобезопасными ключами `NavKey` и зеркальными анимациями переходов
 - **Загрузка изображений:** Coil 3 (`io.coil-kt.coil3:coil-compose`) + сетевой движок OkHttp
 - **Локализация:** `composeResources` с паритетом ключей (RU / EN) и рантайм-переключением через `key(currentLanguage)` и платформенный `LocaleHelper`
+- **Описание мода:** markdown из API рендерится своим `MarkdownText` (заголовки, списки, цитаты, код, жирный/курсив) без сторонних зависимостей
 - **Динамическая тема:** Переключение светлой и тёмной темы в памяти сессии на базе дизайн-токенов `MaterialTheme`
 
 ---

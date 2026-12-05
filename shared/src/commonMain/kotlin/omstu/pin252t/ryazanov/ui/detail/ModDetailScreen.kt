@@ -40,6 +40,7 @@ import omstu.pin252t.ryazanov.domain.ModError
 import omstu.pin252t.ryazanov.model.Mod
 import omstu.pin252t.ryazanov.ui.common.ErrorMessage
 import omstu.pin252t.ryazanov.ui.common.LoadingBox
+import omstu.pin252t.ryazanov.ui.common.MarkdownText
 import omstu.pin252t.ryazanov.ui.common.ModIcon
 import omstu.pin252t.ryazanov.ui.common.ModTag
 import omstu.pin252t.ryazanov.ui.common.formatCount
@@ -236,10 +237,9 @@ private fun ModContent(
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = mod.body,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        MarkdownText(
+            markdown = mod.body,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
