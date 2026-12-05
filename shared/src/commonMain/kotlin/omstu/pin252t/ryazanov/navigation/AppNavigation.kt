@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import omstu.pin252t.ryazanov.domain.ModRepository
+import omstu.pin252t.ryazanov.ui.detail.ModDetailIntent
 import omstu.pin252t.ryazanov.ui.detail.ModDetailScreen
 import omstu.pin252t.ryazanov.ui.detail.ModDetailViewModel
 import omstu.pin252t.ryazanov.ui.list.ModListScreen
@@ -92,7 +93,7 @@ fun AppNavigation(
                         val viewModel = viewModel(key = "mod_detail_${screen.modId}") {
                             ModDetailViewModel(
                                 repository = repository,
-                                initialModId = screen.modId
+                                modId = screen.modId
                             )
                         }
                         val state by viewModel.state.collectAsStateWithLifecycle()
@@ -106,7 +107,8 @@ fun AppNavigation(
                             },
                             onOpenDependency = { depId ->
                                 backStack.add(Screen.ModDetail(depId))
-                            }
+                            },
+                            onRetry = { viewModel.onIntent(ModDetailIntent.Retry) }
                         )
                     }
                 }
