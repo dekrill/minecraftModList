@@ -1,6 +1,6 @@
 # Minecraft Mod List (CMP)
 
-Кроссплатформенное клиентское приложение на **Compose Multiplatform (CMP)** со списком модов для Minecraft, использующее структуру данных API [Modrinth](https://docs.modrinth.com/api/).
+Кроссплатформенное клиентское приложение на **Compose Multiplatform (CMP)** со списком модов для Minecraft. Данные берутся из живого API [Modrinth](https://docs.modrinth.com/api/).
 
 ---
 
@@ -9,13 +9,54 @@
 - **Язык:** Kotlin Multiplatform (2.4.20)
 - **UI:** Compose Multiplatform (1.12.1) + Material 3
 - **Архитектура:** Clean Architecture + MVI (Model-View-Intent)
-  - `domain`: контракт `ModRepository` (`getMods()`, `getModById(id)`)
-  - `data`: моковая реализация `MockModRepository` со статическими данными `mockMods`
-  - `ui`: стейт-холдеры `ModListViewModel` и `ModDetailViewModel`, интенты `ModListIntent` и `ModDetailIntent`, подписка через `collectAsStateWithLifecycle()`
+  - `domain`: контракт `ModRepository` (`getMods(query, offset, limit)`, `getModById(id)`), модель страницы `ModPage` и тип ошибки `ModError`
+  - `data`: `NetworkModRepository` → `ModrinthApi` (Ktor) → DTO-модели ответа (`data/remote/dto`) → мапперы в доменную модель
+  - `ui`: стейт-холдеры `ModListViewModel` и `ModDetailViewModel`, интенты `ModListIntent` и `ModDetailIntent`, состояние отдаётся наружу через `StateFlow`, подписка через `collectAsStateWithLifecycle()`
+- **Сеть:** Ktor Client (`ktor-client-core` + `ContentNegotiation`) и `kotlinx.serialization` с `ignoreUnknownKeys = true`
+  - движок клиента собирается под каждый таргет через `expect`/`actual`: `OkHttp` для Android и JVM, `Js` для JS и Wasm
+- **Асинхронность:** корутины; поиск с задержкой ввода и отменой предыдущего запроса (`collectLatest`), бесконечная прокрутка страницами по 20 записей, разбор ответа и склейка страниц на `Dispatchers.Default`
+- **Обработка ошибок:** `CancellationException` не перехватывается, ошибки сети и сервера показываются экраном «Повторить», ошибка докрутки списка не сбрасывает уже загруженное
 - **Навигация:** JetBrains `org.jetbrains.androidx.navigation3:navigation3-ui` (Navigation 3) с типобезопасными ключами `NavKey` и зеркальными анимациями переходов
 - **Загрузка изображений:** Coil 3 (`io.coil-kt.coil3:coil-compose`) + сетевой движок OkHttp
 - **Локализация:** `composeResources` с паритетом ключей (RU / EN) и рантайм-переключением через `key(currentLanguage)` и платформенный `LocaleHelper`
+- **Описание мода:** markdown из API рендерится своим `MarkdownText` (заголовки, списки, цитаты, код, жирный/курсив) без сторонних зависимостей
 - **Динамическая тема:** Переключение светлой и тёмной темы в памяти сессии на базе дизайн-токенов `MaterialTheme`
+
+---
+
+## Настройка адреса API
+
+Адрес API в исходном коде не хранится: он генерируется в `ApiConfig.BASE_URL` задачей `:shared:generateApiConfig` на этапе сборки.
+
+Перед первой сборкой добавьте адрес в `local.properties` в корне проекта:
+
+```properties
+# local.properties
+sdk.dir=C\:\\path\\to\\Android\\SDK
+modrinthApiUrl=https://api.modrinth.com/v2/
+```
+
+Варианты передачи адреса (любой из них):
+
+```bash
+# переменная окружения
+export MODRINTH_API_URL=https://api.modrinth.com/v2/
+
+# параметр Gradle
+./gradlew :desktopApp:run -PmodrinthApiUrl=https://api.modrinth.com/v2/
+```
+
+Если адрес не задан, сборка останавливается с сообщением `Не задан адрес API...`.
+
+Используемые эндпоинты Modrinth:
+
+| Метод | Эндпоинт | Назначение |
+| --- | --- | --- |
+| `GET` | `/v2/search` | поиск и постраничная выдача каталога |
+| `GET` | `/v2/project/{id}` | карточка мода |
+| `GET` | `/v2/project/{id}/version` | версии мода (для зависимостей) |
+| `GET` | `/v2/projects?ids=[...]` | имена проектов-зависимостей |
+| `GET` | `/v2/team/{id}/members` | автор мода |
 
 ---
 
@@ -80,7 +121,8 @@
 python tools/check-strings.py
 ```
 
-Проверка компиляции общего модуля:
+Проверка компиляции общего модуля и всех таргетов:
 ```bash
 ./gradlew :shared:compileCommonMainKotlinMetadata
+./gradlew :shared:compileKotlinJvm :androidApp:assembleDebug :shared:compileKotlinJs :shared:compileKotlinWasmJs
 ```

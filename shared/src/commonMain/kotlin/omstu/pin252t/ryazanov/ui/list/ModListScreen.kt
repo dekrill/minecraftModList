@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,22 +29,37 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import minecraftmodlist.shared.generated.resources.Res
 import minecraftmodlist.shared.generated.resources.app_name
-import minecraftmodlist.shared.generated.resources.downloads_millions
+import minecraftmodlist.shared.generated.resources.downloads_short
+import minecraftmodlist.shared.generated.resources.error_load_more
+import minecraftmodlist.shared.generated.resources.error_retry
 import minecraftmodlist.shared.generated.resources.no_mods_found
 import minecraftmodlist.shared.generated.resources.search_placeholder
 import omstu.pin252t.ryazanov.model.Mod
+import omstu.pin252t.ryazanov.ui.common.ErrorMessage
+import omstu.pin252t.ryazanov.ui.common.LoadingBox
 import omstu.pin252t.ryazanov.ui.common.ModIcon
 import omstu.pin252t.ryazanov.ui.common.ModTag
+import omstu.pin252t.ryazanov.ui.common.formatCount
+import omstu.pin252t.ryazanov.ui.common.messageResource
 import org.jetbrains.compose.resources.stringResource
+
+private const val LOAD_MORE_THRESHOLD = 3
+private const val MAX_LOADER_TAGS = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,92 +88,184 @@ fun ModListScreen(
             )
         }
     ) { innerPadding ->
-        if (state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = { onIntent(ModListIntent.SearchQueryChanged(it)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = {
-                        Text(
-                            text = stringResource(Res.string.search_placeholder),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
-                    leadingIcon = {
-                        Text(
-                            text = "🔍",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
-                    trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onIntent(ModListIntent.SearchQueryChanged("")) }) {
-                                Text(
-                                    text = "✕",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            SearchField(
+                query = state.searchQuery,
+                onQueryChange = { onIntent(ModListIntent.SearchQueryChanged(it)) }
+            )
+
+            when {
+                state.isLoading -> LoadingBox()
+
+                state.error != null -> ErrorMessage(
+                    message = state.error.messageResource(),
+                    onRetry = { onIntent(ModListIntent.Retry) }
                 )
 
-                val displayMods = state.filteredMods
-                if (displayMods.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.no_mods_found),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = displayMods,
-                            key = { it.id }
-                        ) { mod ->
-                            ModCard(
-                                mod = mod,
-                                onClick = { onModClick(mod.id) }
-                            )
-                        }
-                    }
+                state.mods.isEmpty() -> EmptyState()
+
+                else -> ModsList(
+                    state = state,
+                    onIntent = onIntent,
+                    onModClick = onModClick
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = {
+            Text(
+                text = stringResource(Res.string.search_placeholder),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        leadingIcon = {
+            Text(
+                text = "🔍",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Text(
+                        text = "✕",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        )
+    )
+}
+
+@Composable
+private fun EmptyState() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(Res.string.no_mods_found),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.outline
+        )
+    }
+}
+
+@Composable
+private fun ModsList(
+    state: ModListState,
+    onIntent: (ModListIntent) -> Unit,
+    onModClick: (String) -> Unit
+) {
+    val listState = rememberLazyListState()
+
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisibleIndex >= layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore, state.mods.size) {
+        if (shouldLoadMore) {
+            onIntent(ModListIntent.LoadNextPage)
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(
+            items = state.mods,
+            key = { it.id }
+        ) { mod ->
+            ModCard(
+                mod = mod,
+                onClick = { onModClick(mod.id) }
+            )
+        }
+
+        if (!state.endReached) {
+            item(key = "footer") {
+                if (state.loadMoreFailed) {
+                    LoadMoreError(onRetry = { onIntent(ModListIntent.RetryLoadMore) })
+                } else {
+                    LoadingFooter()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingFooter() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(24.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun LoadMoreError(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(Res.string.error_load_more),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.width(8.dp))
+
+        TextButton(onClick = onRetry) {
+            Text(
+                text = stringResource(Res.string.error_retry),
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }
@@ -192,21 +301,28 @@ private fun ModCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = mod.title,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+
+                    Spacer(Modifier.width(8.dp))
+
                     Text(
                         text = stringResource(
-                            Res.string.downloads_millions,
-                            (mod.downloads / 1_000_000).toString()
+                            Res.string.downloads_short,
+                            formatCount(mod.downloads)
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -226,13 +342,15 @@ private fun ModCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(Modifier.height(8.dp))
+                if (mod.loaders.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    mod.loaders.forEach { loader ->
-                        ModTag(text = loader)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        mod.loaders.take(MAX_LOADER_TAGS).forEach { loader ->
+                            ModTag(text = loader)
+                        }
                     }
                 }
             }
