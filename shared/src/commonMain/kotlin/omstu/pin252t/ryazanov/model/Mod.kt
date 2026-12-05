@@ -1,10 +1,14 @@
 package omstu.pin252t.ryazanov.model
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class ModDependency(
     val id: String,
     val name: String
 )
 
+@Immutable
 data class Mod(
     val id: String,
     val slug: String,
