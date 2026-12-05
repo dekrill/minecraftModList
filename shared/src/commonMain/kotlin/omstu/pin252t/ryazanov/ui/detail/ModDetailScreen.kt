@@ -27,6 +27,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import minecraftmodlist.shared.generated.resources.Res
 import minecraftmodlist.shared.generated.resources.about
@@ -63,7 +64,9 @@ fun ModDetailScreen(
                 title = {
                     Text(
                         text = mod?.title ?: stringResource(Res.string.about),
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
