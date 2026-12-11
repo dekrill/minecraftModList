@@ -6,12 +6,27 @@ import omstu.pin252t.ryazanov.model.Mod
 
 @Immutable
 data class ModListState(
-    val mods: List<Mod> = emptyList(),
     val searchQuery: String = "",
-    val isLoading: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val error: ModError? = null,
-    val loadMoreFailed: Boolean = false,
-    val endReached: Boolean = false,
-    val totalHits: Int = 0
+    val phase: ModListPhase = ModListPhase.Loading
 )
+
+@Immutable
+sealed interface ModListPhase {
+    data object Loading : ModListPhase
+
+    data class Content(
+        val mods: List<Mod>,
+        val totalHits: Int,
+        val endReached: Boolean,
+        val pagination: PaginationPhase = PaginationPhase.Idle
+    ) : ModListPhase
+
+    data class Error(val error: ModError) : ModListPhase
+}
+
+@Immutable
+sealed interface PaginationPhase {
+    data object Idle : PaginationPhase
+    data object Loading : PaginationPhase
+    data object Failed : PaginationPhase
+}

@@ -22,7 +22,7 @@ class ModListViewModel(
     private val repository: ModRepository
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ModListState(isLoading = true))
+    private val _state = MutableStateFlow(ModListState(phase = ModListPhase.Loading))
     val state: StateFlow<ModListState> = _state.asStateFlow()
 
     private val query = MutableStateFlow("")
@@ -48,7 +48,7 @@ class ModListViewModel(
             }
             ModListIntent.LoadNextPage -> loadNextPage()
             ModListIntent.RetryLoadMore -> {
-                _state.update { it.copy(loadMoreFailed = false) }
+                _state.update { it.withPagination(PaginationPhase.Idle) }
                 loadNextPage()
             }
             ModListIntent.Retry -> reload.update { it + 1 }
@@ -60,15 +60,7 @@ class ModListViewModel(
         loadMoreJob = null
         nextOffset = 0
 
-        _state.update {
-            it.copy(
-                isLoading = true,
-                isLoadingMore = false,
-                loadMoreFailed = false,
-                endReached = false,
-                error = null
-            )
-        }
+        _state.update { it.copy(phase = ModListPhase.Loading) }
 
         repository.getMods(query = searchQuery, offset = 0, limit = MODS_PAGE_SIZE)
             .fold(
@@ -76,54 +68,61 @@ class ModListViewModel(
                     nextOffset = page.mods.size
                     _state.update {
                         it.copy(
-                            mods = page.mods,
-                            isLoading = false,
-                            endReached = !page.hasMore,
-                            totalHits = page.totalHits
+                            phase = ModListPhase.Content(
+                                mods = page.mods,
+                                totalHits = page.totalHits,
+                                endReached = !page.hasMore,
+                                pagination = PaginationPhase.Idle
+                            )
                         )
                     }
                 },
                 onFailure = { throwable ->
                     _state.update {
-                        it.copy(
-                            mods = emptyList(),
-                            isLoading = false,
-                            totalHits = 0,
-                            error = throwable.toModError()
-                        )
+                        it.copy(phase = ModListPhase.Error(throwable.toModError()))
                     }
                 }
             )
     }
 
     private fun loadNextPage() {
-        val snapshot = _state.value
-        if (snapshot.isLoading || snapshot.isLoadingMore || snapshot.endReached) return
-        if (snapshot.loadMoreFailed || snapshot.mods.isEmpty()) return
+        val content = _state.value.phase as? ModListPhase.Content ?: return
+        if (content.mods.isEmpty() || content.endReached) return
+        if (content.pagination != PaginationPhase.Idle) return
 
         loadMoreJob = viewModelScope.launch {
-            _state.update { it.copy(isLoadingMore = true) }
+            _state.update { it.withPagination(PaginationPhase.Loading) }
 
-            repository.getMods(query = snapshot.searchQuery, offset = nextOffset, limit = MODS_PAGE_SIZE)
-                .fold(
-                    onSuccess = { page ->
-                        nextOffset += page.mods.size
-                        val current = _state.value
-                        val merged = withContext(Dispatchers.Default) { current.mods.appendPage(page.mods) }
+            repository.getMods(
+                query = _state.value.searchQuery,
+                offset = nextOffset,
+                limit = MODS_PAGE_SIZE
+            ).fold(
+                onSuccess = { page ->
+                    nextOffset += page.mods.size
+                    val current = _state.value.phase as? ModListPhase.Content ?: return@fold
+                    val merged = withContext(Dispatchers.Default) { current.mods.appendPage(page.mods) }
 
-                        _state.update {
-                            it.copy(
+                    _state.update {
+                        it.copy(
+                            phase = current.copy(
                                 mods = merged,
-                                isLoadingMore = false,
-                                endReached = !page.hasMore
+                                endReached = !page.hasMore,
+                                pagination = PaginationPhase.Idle
                             )
-                        }
-                    },
-                    onFailure = {
-                        _state.update { it.copy(isLoadingMore = false, loadMoreFailed = true) }
+                        )
                     }
-                )
+                },
+                onFailure = {
+                    _state.update { it.withPagination(PaginationPhase.Failed) }
+                }
+            )
         }
+    }
+
+    private fun ModListState.withPagination(pagination: PaginationPhase): ModListState {
+        val content = phase as? ModListPhase.Content ?: return this
+        return copy(phase = content.copy(pagination = pagination))
     }
 
     private companion object {

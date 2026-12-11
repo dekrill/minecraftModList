@@ -6,7 +6,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import omstu.pin252t.ryazanov.domain.ModRepository
 import omstu.pin252t.ryazanov.domain.toModError
@@ -16,7 +15,7 @@ class ModDetailViewModel(
     private val modId: String
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ModDetailState(isLoading = true))
+    private val _state = MutableStateFlow<ModDetailState>(ModDetailState.Loading)
     val state: StateFlow<ModDetailState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
@@ -34,16 +33,14 @@ class ModDetailViewModel(
     private fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.value = ModDetailState.Loading
 
             repository.getModById(modId).fold(
                 onSuccess = { mod ->
-                    _state.update { it.copy(mod = mod, isLoading = false) }
+                    _state.value = ModDetailState.Content(mod)
                 },
                 onFailure = { throwable ->
-                    _state.update {
-                        it.copy(mod = null, isLoading = false, error = throwable.toModError())
-                    }
+                    _state.value = ModDetailState.Error(throwable.toModError())
                 }
             )
         }

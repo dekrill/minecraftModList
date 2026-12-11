@@ -36,7 +36,6 @@ import minecraftmodlist.shared.generated.resources.downloads_label
 import minecraftmodlist.shared.generated.resources.followers_label
 import minecraftmodlist.shared.generated.resources.game_versions
 import minecraftmodlist.shared.generated.resources.supported_loaders
-import omstu.pin252t.ryazanov.domain.ModError
 import omstu.pin252t.ryazanov.model.Mod
 import omstu.pin252t.ryazanov.ui.common.ErrorMessage
 import omstu.pin252t.ryazanov.ui.common.LoadingBox
@@ -56,7 +55,7 @@ fun ModDetailScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val mod = state.mod
+    val content = state as? ModDetailState.Content
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -64,7 +63,7 @@ fun ModDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = mod?.title ?: stringResource(Res.string.about),
+                        text = content?.mod?.title ?: stringResource(Res.string.about),
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -86,19 +85,19 @@ fun ModDetailScreen(
             )
         }
     ) { innerPadding ->
-        when {
-            state.isLoading -> LoadingBox(
+        when (val current = state) {
+            ModDetailState.Loading -> LoadingBox(
                 modifier = Modifier.padding(innerPadding)
             )
 
-            mod == null -> ErrorMessage(
-                message = (state.error ?: ModError.Unexpected).messageResource(),
+            is ModDetailState.Error -> ErrorMessage(
+                message = current.error.messageResource(),
                 onRetry = onRetry,
                 modifier = Modifier.padding(innerPadding)
             )
 
-            else -> ModContent(
-                mod = mod,
+            is ModDetailState.Content -> ModContent(
+                mod = current.mod,
                 onOpenDependency = onOpenDependency,
                 modifier = Modifier.padding(innerPadding)
             )

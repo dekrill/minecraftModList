@@ -98,21 +98,23 @@ fun ModListScreen(
                 onQueryChange = { onIntent(ModListIntent.SearchQueryChanged(it)) }
             )
 
-            when {
-                state.isLoading -> LoadingBox()
+            when (val phase = state.phase) {
+                ModListPhase.Loading -> LoadingBox()
 
-                state.error != null -> ErrorMessage(
-                    message = state.error.messageResource(),
+                is ModListPhase.Error -> ErrorMessage(
+                    message = phase.error.messageResource(),
                     onRetry = { onIntent(ModListIntent.Retry) }
                 )
 
-                state.mods.isEmpty() -> EmptyState()
-
-                else -> ModsList(
-                    state = state,
-                    onIntent = onIntent,
-                    onModClick = onModClick
-                )
+                is ModListPhase.Content -> if (phase.mods.isEmpty()) {
+                    EmptyState()
+                } else {
+                    ModsList(
+                        content = phase,
+                        onIntent = onIntent,
+                        onModClick = onModClick
+                    )
+                }
             }
         }
     }
@@ -180,7 +182,7 @@ private fun EmptyState() {
 
 @Composable
 private fun ModsList(
-    state: ModListState,
+    content: ModListPhase.Content,
     onIntent: (ModListIntent) -> Unit,
     onModClick: (String) -> Unit
 ) {
@@ -194,7 +196,7 @@ private fun ModsList(
         }
     }
 
-    LaunchedEffect(shouldLoadMore, state.mods.size) {
+    LaunchedEffect(shouldLoadMore, content.mods.size, content.endReached) {
         if (shouldLoadMore) {
             onIntent(ModListIntent.LoadNextPage)
         }
@@ -207,7 +209,7 @@ private fun ModsList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(
-            items = state.mods,
+            items = content.mods,
             key = { it.id }
         ) { mod ->
             ModCard(
@@ -216,9 +218,9 @@ private fun ModsList(
             )
         }
 
-        if (!state.endReached) {
+        if (!content.endReached) {
             item(key = "footer") {
-                if (state.loadMoreFailed) {
+                if (content.pagination == PaginationPhase.Failed) {
                     LoadMoreError(onRetry = { onIntent(ModListIntent.RetryLoadMore) })
                 } else {
                     LoadingFooter()
