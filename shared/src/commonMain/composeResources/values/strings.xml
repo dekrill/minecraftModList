@@ -21,4 +21,13 @@
     <string name="error_unknown">Something went wrong</string>
     <string name="error_retry">Retry</string>
     <string name="error_load_more">Failed to load more</string>
+
+    <string name="favorites_only">Favorites</string>
+    <string name="favorites_empty">No favorites yet</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="offline_banner">No connection — showing saved data</string>
+    <string name="export_favorites">Export favorites</string>
+    <string name="export_saved">Saved: %1$s</string>
+    <string name="export_failed">Could not save the file</string>
 </resources>
