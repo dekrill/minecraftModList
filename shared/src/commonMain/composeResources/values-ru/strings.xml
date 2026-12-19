@@ -20,4 +20,13 @@
     <string name="error_unknown">Что-то пошло не так</string>
     <string name="error_retry">Повторить</string>
     <string name="error_load_more">Не удалось загрузить ещё</string>
+
+    <string name="favorites_only">Избранное</string>
+    <string name="favorites_empty">В избранном пока пусто</string>
+    <string name="favorite_add">В избранное</string>
+    <string name="favorite_remove">Из избранного</string>
+    <string name="offline_banner">Нет сети — показаны сохранённые данные</string>
+    <string name="export_favorites">Экспорт избранного</string>
+    <string name="export_saved">Сохранено: %1$s</string>
+    <string name="export_failed">Не удалось сохранить файл</string>
 </resources>

@@ -14,27 +14,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import minecraftmodlist.shared.generated.resources.Res
+import minecraftmodlist.shared.generated.resources.export_favorites
+import minecraftmodlist.shared.generated.resources.theme_toggle
+import omstu.pin252t.ryazanov.data.store.AppPreferences
 import omstu.pin252t.ryazanov.domain.ModRepository
 import omstu.pin252t.ryazanov.ui.detail.ModDetailIntent
 import omstu.pin252t.ryazanov.ui.detail.ModDetailScreen
 import omstu.pin252t.ryazanov.ui.detail.ModDetailViewModel
+import omstu.pin252t.ryazanov.ui.list.ModListIntent
 import omstu.pin252t.ryazanov.ui.list.ModListScreen
 import omstu.pin252t.ryazanov.ui.list.ModListViewModel
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun AppNavigation(
     repository: ModRepository,
-    isDarkTheme: Boolean,
-    currentLanguage: String,
+    preferences: AppPreferences,
+    isWide: Boolean,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val backStack = remember { mutableStateListOf<Screen>(Screen.ModList) }
+    val settings by preferences.state.collectAsStateWithLifecycle()
 
     NavDisplay(
         backStack = backStack,
@@ -64,9 +73,14 @@ fun AppNavigation(
                 when (screen) {
                     is Screen.ModList -> {
                         val viewModel = viewModel {
-                            ModListViewModel(repository = repository)
+                            ModListViewModel(
+                                repository = repository,
+                                preferences = preferences
+                            )
                         }
                         val state by viewModel.state.collectAsStateWithLifecycle()
+                        val exportLabel = stringResource(Res.string.export_favorites)
+                        val themeLabel = stringResource(Res.string.theme_toggle)
 
                         ModListScreen(
                             state = state,
@@ -77,14 +91,21 @@ fun AppNavigation(
                             topBarActions = {
                                 TextButton(onClick = onToggleLanguage) {
                                     Text(
-                                        text = currentLanguage.uppercase(),
+                                        text = settings.language.uppercase(),
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
-                                IconButton(onClick = onToggleTheme) {
-                                    Text(
-                                        text = "◐"
-                                    )
+                                IconButton(
+                                    onClick = { viewModel.onIntent(ModListIntent.ExportFavorites) },
+                                    modifier = Modifier.semantics { contentDescription = exportLabel }
+                                ) {
+                                    Text(text = "⭳")
+                                }
+                                IconButton(
+                                    onClick = onToggleTheme,
+                                    modifier = Modifier.semantics { contentDescription = themeLabel }
+                                ) {
+                                    Text(text = "◐")
                                 }
                             }
                         )
@@ -108,7 +129,10 @@ fun AppNavigation(
                             onOpenDependency = { depId ->
                                 backStack.add(Screen.ModDetail(depId))
                             },
-                            onRetry = { viewModel.onIntent(ModDetailIntent.Retry) }
+                            onRetry = { viewModel.onIntent(ModDetailIntent.Retry) },
+                            isFavorite = settings.favorites.any { it.id == screen.modId },
+                            onToggleFavorite = preferences::toggleFavorite,
+                            isWide = isWide
                         )
                     }
                 }

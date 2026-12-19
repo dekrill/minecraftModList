@@ -21,5 +21,6 @@ data class Mod(
     val follows: Long,
     val loaders: List<String>,
     val gameVersions: List<String>,
-    val dependencies: List<ModDependency> = emptyList()
+    val dependencies: List<ModDependency> = emptyList(),
+    val fromCache: Boolean = false
 )
