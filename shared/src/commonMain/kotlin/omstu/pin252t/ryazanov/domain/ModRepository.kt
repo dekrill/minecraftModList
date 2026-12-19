@@ -7,7 +7,8 @@ const val MODS_PAGE_SIZE = 20
 data class ModPage(
     val mods: List<Mod>,
     val hasMore: Boolean,
-    val totalHits: Int
+    val totalHits: Int,
+    val fromCache: Boolean = false
 )
 
 interface ModRepository {

@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import omstu.pin252t.ryazanov.data.cache.ModCache
+import omstu.pin252t.ryazanov.data.cache.toMods
 import omstu.pin252t.ryazanov.data.remote.ModrinthApi
 import omstu.pin252t.ryazanov.data.remote.authorName
 import omstu.pin252t.ryazanov.data.remote.toMod
@@ -21,50 +23,89 @@ import omstu.pin252t.ryazanov.model.Mod
 import omstu.pin252t.ryazanov.model.ModDependency
 
 internal class NetworkModRepository(
-    private val api: ModrinthApi = ModrinthApi()
+    private val api: ModrinthApi = ModrinthApi(),
+    private val cache: ModCache? = null
 ) : ModRepository {
 
     override suspend fun getMods(query: String, offset: Int, limit: Int): Result<ModPage> = safeRequest {
         withContext(Dispatchers.Default) {
-            val response = api.searchMods(query = query, offset = offset, limit = limit)
-
-            ModPage(
-                mods = response.hits.map { it.toMod() },
-                hasMore = response.offset + response.hits.size < response.totalHits,
-                totalHits = response.totalHits
-            )
+            loadPage(query = query, offset = offset, limit = limit)
         }
     }
 
     override suspend fun getModById(id: String): Result<Mod> = safeRequest {
         withContext(Dispatchers.Default) {
-            coroutineScope {
-                val projectRequest = async { api.getProject(id) }
-                val versionsRequest = async { api.getProjectVersions(id) }
-
-                val project = projectRequest.await()
-                val dependencyIds = versionsRequest.await()
-                    .firstOrNull()
-                    ?.dependencies
-                    .orEmpty()
-                    .filter { it.dependencyType != INCOMPATIBLE_DEPENDENCY }
-                    .mapNotNull { it.projectId }
-                    .filter { it != id }
-                    .distinct()
-
-                val authorRequest = async { loadAuthor(project.team) }
-                val dependenciesRequest = async { loadDependencies(dependencyIds) }
-
-                project.toMod(
-                    author = authorRequest.await(),
-                    dependencies = dependenciesRequest.await()
-                )
+            try {
+                loadMod(id).also { mod -> cache?.writeMod(mod) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                cache?.readMod(id)?.copy(fromCache = true) ?: throw error
             }
         }
     }
 
     fun close() {
         api.close()
+    }
+
+    private suspend fun loadPage(query: String, offset: Int, limit: Int): ModPage {
+        val cached = cache?.readPage(query = query, offset = offset)
+
+        return try {
+            val response = api.searchMods(query = query, offset = offset, limit = limit)
+            val page = ModPage(
+                mods = response.hits.map { it.toMod() },
+                hasMore = response.offset + response.hits.size < response.totalHits,
+                totalHits = response.totalHits
+            )
+
+            if (page.mods.isNotEmpty()) {
+                cache?.writePage(
+                    query = query,
+                    offset = offset,
+                    mods = page.mods,
+                    hasMore = page.hasMore,
+                    totalHits = page.totalHits
+                )
+            }
+
+            page
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            cached?.let {
+                ModPage(
+                    mods = it.toMods(),
+                    hasMore = it.hasMore,
+                    totalHits = it.totalHits,
+                    fromCache = true
+                )
+            } ?: throw error
+        }
+    }
+
+    private suspend fun loadMod(id: String): Mod = coroutineScope {
+        val projectRequest = async { api.getProject(id) }
+        val versionsRequest = async { api.getProjectVersions(id) }
+
+        val project = projectRequest.await()
+        val dependencyIds = versionsRequest.await()
+            .firstOrNull()
+            ?.dependencies
+            .orEmpty()
+            .filter { it.dependencyType != INCOMPATIBLE_DEPENDENCY }
+            .mapNotNull { it.projectId }
+            .filter { it != id }
+            .distinct()
+
+        val authorRequest = async { loadAuthor(project.team) }
+        val dependenciesRequest = async { loadDependencies(dependencyIds) }
+
+        project.toMod(
+            author = authorRequest.await(),
+            dependencies = dependenciesRequest.await()
+        )
     }
 
     private suspend fun loadAuthor(teamId: String): String {
